@@ -326,8 +326,8 @@ Potential improvements include:
 Robotics and Automation Engineering
 
 - GitHub: [swaraj25-git](https://github.com/swaraj25-git)
-- Phone: [Add your phone number]
-- Email: [Add your email address]
+- Phone: +91 7057498475
+- Email: swarajmahale25@gmail.com
 
 ---
 
