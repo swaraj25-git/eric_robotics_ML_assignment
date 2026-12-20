@@ -3,10 +3,12 @@
 ml_env/
 .venv/
 venv/
+env/
 
 # Python cache
 __pycache__/
 *.py[cod]
+*.pyo
 
 # Datasets
 datasets/
@@ -22,7 +24,7 @@ results/camera_calibration/images/
 # Temporary inference outputs
 results/inference/
 
-# Python logs and caches
+# Logs and caches
 *.log
 *.cache
 *.tmp
