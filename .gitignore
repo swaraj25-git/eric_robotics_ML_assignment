@@ -1,0 +1,35 @@
+
+# Python environments
+ml_env/
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Datasets
+datasets/
+
+# Training artifacts
+runs/
+weights/
+yolo11n.pt
+
+# Calibration raw captures
+results/camera_calibration/images/
+
+# Temporary inference outputs
+results/inference/
+
+# Python logs and caches
+*.log
+*.cache
+*.tmp
+
+# IDE and system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.env
