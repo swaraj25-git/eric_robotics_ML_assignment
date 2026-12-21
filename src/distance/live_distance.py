@@ -2,6 +2,8 @@
 import cv2
 import numpy as np
 import sys
+import time
+import torch
 from pathlib import Path
 from ultralytics import YOLO
 
@@ -43,11 +45,30 @@ MAX_DETECTIONS = 10
 FRAME_WIDTH = 1280
 FRAME_HEIGHT = 720
 
-# Print detections once every 15 frames
-LOG_INTERVAL = 15
+LOG_INTERVAL = 30
 
 # ==========================================
-# CHECK FILES
+# GPU CONFIGURATION
+# ==========================================
+
+if torch.cuda.is_available():
+
+    DEVICE = 0
+
+    print("\nGPU detected:")
+    print(torch.cuda.get_device_name(0))
+    print("Inference device: CUDA")
+    print("Precision: FP32")
+
+else:
+
+    DEVICE = "cpu"
+
+    print("\nWARNING: CUDA unavailable.")
+    print("Running inference on CPU.")
+
+# ==========================================
+# CHECK REQUIRED FILES
 # ==========================================
 
 if not MODEL_PATH.exists():
@@ -64,7 +85,7 @@ if not CALIB_PATH.exists():
 # LOAD YOLO MODEL
 # ==========================================
 
-print("=" * 55)
+print("\n" + "=" * 55)
 print("YOLO11n MONOCULAR DISTANCE ESTIMATION")
 print("=" * 55)
 
@@ -93,8 +114,12 @@ dist_coeffs = calib["dist_coeffs"].astype(
 calib_width = int(calib["image_width"])
 calib_height = int(calib["image_height"])
 
-print("Calibration resolution:",
-      calib_width, "x", calib_height)
+print(
+    "Calibration resolution:",
+    calib_width,
+    "x",
+    calib_height
+)
 
 # ==========================================
 # START WEBCAM
@@ -114,6 +139,8 @@ cap.set(
     cv2.CAP_PROP_FRAME_HEIGHT,
     FRAME_HEIGHT
 )
+
+cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
 if not cap.isOpened():
     raise RuntimeError(
@@ -158,12 +185,16 @@ new_camera_matrix, roi = (
     )
 )
 
-# This must be initialized BEFORE using focal_y.
 focal_y = float(new_camera_matrix[1, 1])
 
 print("\nCamera initialized successfully.")
-print("Actual resolution:",
-      frame_width, "x", frame_height)
+
+print(
+    "Actual resolution:",
+    frame_width,
+    "x",
+    frame_height
+)
 
 print("Original focal Y:", K[1, 1])
 print("New focal Y:", focal_y)
@@ -182,6 +213,26 @@ map_x, map_y = cv2.initUndistortRectifyMap(
 )
 
 # ==========================================
+# MODEL WARM-UP
+# ==========================================
+
+print("\nWarming up YOLO model...")
+
+for _ in range(3):
+
+    model.predict(
+        source=test_frame,
+        conf=CONFIDENCE,
+        iou=IOU_THRESHOLD,
+        imgsz=IMAGE_SIZE,
+        max_det=MAX_DETECTIONS,
+        device=DEVICE,
+        verbose=False
+    )
+
+print("Model warm-up complete.")
+
+# ==========================================
 # LIVE DETECTION
 # ==========================================
 
@@ -189,14 +240,26 @@ print("\n" + "=" * 55)
 print("LIVE DETECTION STARTED")
 print("=" * 55)
 
+print("Device:", DEVICE)
 print("Confidence threshold:", CONFIDENCE)
-print("Distance available for: stop_sign")
+print("Image size:", IMAGE_SIZE)
+print("Camera resolution:", frame_width, "x", frame_height)
+
 print("\nTEST 1: Keep your room wall empty.")
 print("TEST 2: Display a stop sign on your phone.")
+print("TEST 3: Display a barrier on your phone.")
 print("Press Q to exit.")
+
 print("=" * 55)
 
 frame_count = 0
+
+fps = 0.0
+previous_time = time.perf_counter()
+
+# ==========================================
+# MAIN LOOP
+# ==========================================
 
 while True:
 
@@ -229,6 +292,7 @@ while True:
         iou=IOU_THRESHOLD,
         imgsz=IMAGE_SIZE,
         max_det=MAX_DETECTIONS,
+        device=DEVICE,
         verbose=False
     )
 
@@ -240,23 +304,38 @@ while True:
 
     for result in results:
 
-        if result.boxes is None:
+        boxes = result.boxes
+
+        if boxes is None or len(boxes) == 0:
             continue
 
-        for box in result.boxes:
+        # Transfer arrays to CPU once per frame.
 
-            x1, y1, x2, y2 = (
-                box.xyxy[0]
-                .cpu()
-                .numpy()
-                .astype(int)
-            )
+        xyxy = (
+            boxes.xyxy
+            .cpu()
+            .numpy()
+            .astype(int)
+        )
 
-            class_id = int(box.cls[0].item())
+        classes = (
+            boxes.cls
+            .cpu()
+            .numpy()
+            .astype(int)
+        )
 
-            confidence = float(
-                box.conf[0].item()
-            )
+        confidences = (
+            boxes.conf
+            .cpu()
+            .numpy()
+        )
+
+        for (x1, y1, x2, y2), class_id, confidence in zip(
+            xyxy,
+            classes,
+            confidences
+        ):
 
             class_name = model.names[class_id]
 
@@ -301,7 +380,7 @@ while True:
 
                 label = (
                     f"{class_name}: "
-                    f"No distance"
+                    "No distance"
                 )
 
             cv2.putText(
@@ -344,8 +423,30 @@ while True:
                     print(
                         f"[DETECTION] {class_name} | "
                         f"Confidence: {confidence:.3f} | "
-                        f"Distance: Not calibrated"
+                        "Distance: Not calibrated"
                     )
+
+    # ======================================
+    # FPS CALCULATION
+    # ======================================
+
+    current_time = time.perf_counter()
+
+    elapsed = current_time - previous_time
+
+    if elapsed > 0:
+
+        current_fps = 1.0 / elapsed
+
+        if fps == 0:
+            fps = current_fps
+        else:
+            fps = (
+                0.9 * fps +
+                0.1 * current_fps
+            )
+
+    previous_time = current_time
 
     # ======================================
     # STATUS DISPLAY
@@ -357,9 +458,7 @@ while True:
 
     else:
 
-        status = (
-            f"DETECTIONS: {detection_count}"
-        )
+        status = f"DETECTIONS: {detection_count}"
 
     cv2.putText(
         frame,
@@ -373,7 +472,7 @@ while True:
 
     cv2.putText(
         frame,
-        "YOLO11n | Monocular Distance",
+        f"FPS: {fps:.1f} | Device: {DEVICE}",
         (20, 70),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.6,
