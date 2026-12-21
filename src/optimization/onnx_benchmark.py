@@ -16,17 +16,16 @@ import onnxruntime as ort
 
 ROOT = Path(__file__).resolve().parents[2]
 
-MODEL_PATH = (
-    ROOT / "runs" / "yolo11n_baseline" / "weights" / "best.onnx"
-)
+WEIGHTS_DIR = ROOT / "runs" / "yolo11n_baseline" / "weights"
 
-DATASET_PATH = (
-    ROOT / "datasets" / "merged" / "test" / "images"
-)
+DATASET_PATH = ROOT / "datasets" / "merged" / "test" / "images"
 
-OUTPUT_PATH = (
-    ROOT / "results" / "optimization" / "onnx_benchmark.json"
-)
+OUTPUT_PATH = ROOT / "results" / "optimization" / "fp32_fp16_benchmark.json"
+
+MODELS = {
+    "fp32": WEIGHTS_DIR / "best_fp32.onnx",
+    "fp16": WEIGHTS_DIR / "best_fp16.onnx",
+}
 
 IMAGE_SIZE = 640
 WARMUP_IMAGES = 10
@@ -36,18 +35,18 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp"}
 
 
 # ============================================================
-# CUDA / CUDNN DLL INITIALIZATION
+# INITIALIZE ONNX RUNTIME
 # ============================================================
 
-def initialize_onnx_runtime():
+def initialize_runtime():
 
-    print("\nInitializing ONNX Runtime...")
+    print("\nInitializing ONNX Runtime")
 
     print("PyTorch CUDA:", torch.version.cuda)
     print("PyTorch cuDNN:", torch.backends.cudnn.version())
     print("ONNX Runtime:", ort.__version__)
 
-    # Load CUDA and cuDNN DLLs from the PyTorch environment.
+    # Load CUDA/cuDNN DLLs from the PyTorch environment.
     ort.preload_dlls()
 
     available = ort.get_available_providers()
@@ -56,8 +55,7 @@ def initialize_onnx_runtime():
 
     if "CUDAExecutionProvider" not in available:
         raise RuntimeError(
-            "CUDAExecutionProvider is unavailable. "
-            "Check your ONNX Runtime GPU installation."
+            "CUDAExecutionProvider is unavailable."
         )
 
     return available
@@ -72,11 +70,12 @@ def preprocess(image_path):
     image = cv2.imread(str(image_path))
 
     if image is None:
-        raise ValueError(f"Could not read image: {image_path}")
+        raise ValueError(
+            f"Could not read image: {image_path}"
+        )
 
     height, width = image.shape[:2]
 
-    # Maintain aspect ratio.
     scale = min(
         IMAGE_SIZE / width,
         IMAGE_SIZE / height
@@ -91,7 +90,6 @@ def preprocess(image_path):
         interpolation=cv2.INTER_LINEAR
     )
 
-    # YOLO-style letterbox padding.
     canvas = np.full(
         (IMAGE_SIZE, IMAGE_SIZE, 3),
         114,
@@ -106,70 +104,73 @@ def preprocess(image_path):
         x_offset:x_offset + new_width
     ] = resized
 
-    # BGR to RGB.
     canvas = cv2.cvtColor(
         canvas,
         cv2.COLOR_BGR2RGB
     )
 
-    # Normalize to FP32.
     tensor = canvas.astype(np.float32) / 255.0
 
-    # HWC -> CHW -> BCHW.
     tensor = np.transpose(tensor, (2, 0, 1))
+
     tensor = np.expand_dims(tensor, axis=0)
 
     return np.ascontiguousarray(tensor)
 
 
 # ============================================================
-# CUDA SYNCHRONIZATION
+# INPUT PRECISION DETECTION
 # ============================================================
 
-def synchronize_cuda(provider):
+def get_input_dtype(session):
+
+    input_type = session.get_inputs()[0].type
+
+    if input_type == "tensor(float16)":
+        return np.float16, "FP16"
+
+    if input_type == "tensor(float)":
+        return np.float32, "FP32"
+
+    raise RuntimeError(
+        f"Unsupported input precision: {input_type}"
+    )
+
+
+# ============================================================
+# GPU SYNCHRONIZATION
+# ============================================================
+
+def synchronize(provider):
 
     if provider == "CUDAExecutionProvider":
-        # Synchronize the GPU before recording elapsed time.
         torch.cuda.synchronize()
 
 
 # ============================================================
-# BENCHMARK FUNCTION
+# BENCHMARK ONE MODEL ON ONE DEVICE
 # ============================================================
 
-def benchmark(provider, images):
+def benchmark_model(model_name, model_path, provider, images):
 
-    print(f"\nStarting benchmark: {provider}")
+    print("\n" + "=" * 60)
+    print(f"MODEL: {model_name.upper()}")
+    print(f"DEVICE: {provider}")
+    print("=" * 60)
 
-    if provider == "CUDAExecutionProvider":
-
-        session_providers = [
-            "CUDAExecutionProvider"
-        ]
-
-    else:
-
-        session_providers = [
-            "CPUExecutionProvider"
-        ]
-
-    # Create ONNX Runtime session.
+    # Create session.
     session = ort.InferenceSession(
-        str(MODEL_PATH),
-        providers=session_providers
+        str(model_path),
+        providers=[provider]
     )
 
     active_providers = session.get_providers()
 
     print("Active providers:", active_providers)
 
-    if (
-        provider == "CUDAExecutionProvider"
-        and "CUDAExecutionProvider" not in active_providers
-    ):
+    if provider not in active_providers:
         raise RuntimeError(
-            "CUDAExecutionProvider was requested "
-            "but is not active."
+            f"{provider} did not activate."
         )
 
     input_name = session.get_inputs()[0].name
@@ -179,39 +180,41 @@ def benchmark(provider, images):
         for output in session.get_outputs()
     ]
 
-    # Preprocess images once so preprocessing does not
-    # contribute to the measured ONNX inference latency.
-    print("Preprocessing test images...")
+    input_dtype, precision = get_input_dtype(session)
+
+    print("Detected precision:", precision)
+
+    # --------------------------------------------------------
+    # PREPROCESS IMAGES
+    # --------------------------------------------------------
 
     tensors = [
-        preprocess(image_path)
-        for image_path in images
+        preprocess(image).astype(input_dtype)
+        for image in images
     ]
 
     # --------------------------------------------------------
     # WARM-UP
     # --------------------------------------------------------
 
-    print(f"Running {WARMUP_IMAGES} warm-up inferences...")
+    print(f"Warm-up: {WARMUP_IMAGES} images")
 
-    warmup_count = min(WARMUP_IMAGES, len(tensors))
-
-    for tensor in tensors[:warmup_count]:
+    for tensor in tensors[:min(WARMUP_IMAGES, len(tensors))]:
 
         session.run(
             output_names,
             {input_name: tensor}
         )
 
-    synchronize_cuda(provider)
+    synchronize(provider)
 
     # --------------------------------------------------------
-    # TIMED INFERENCE
+    # MEASURE INFERENCE
     # --------------------------------------------------------
 
     timings = []
 
-    print(f"Running {ROUNDS} benchmark rounds...")
+    print(f"Benchmark rounds: {ROUNDS}")
 
     for round_index in range(ROUNDS):
 
@@ -221,19 +224,19 @@ def benchmark(provider, images):
 
         for tensor in tensors:
 
-            synchronize_cuda(provider)
+            synchronize(provider)
 
-            start_time = time.perf_counter()
+            start = time.perf_counter()
 
             session.run(
                 output_names,
                 {input_name: tensor}
             )
 
-            synchronize_cuda(provider)
+            synchronize(provider)
 
             elapsed_ms = (
-                time.perf_counter() - start_time
+                time.perf_counter() - start
             ) * 1000
 
             timings.append(elapsed_ms)
@@ -251,40 +254,30 @@ def benchmark(provider, images):
 
     fps = 1000.0 / average_latency
 
+    model_size_mb = (
+        model_path.stat().st_size / (1024 * 1024)
+    )
+
     result = {
-
+        "model": model_name.upper(),
+        "precision": precision,
         "provider_requested": provider,
-
         "active_providers": active_providers,
-
-        "precision": "FP32",
-
+        "model_size_mb": round(model_size_mb, 2),
         "images_per_round": len(images),
-
         "rounds": ROUNDS,
-
         "total_inferences": len(timings),
-
         "average_latency_ms": round(
             average_latency, 3
         ),
-
         "p95_latency_ms": round(
             p95_latency, 3
         ),
-
         "fps": round(fps, 2)
-
     }
 
-    print("\nBenchmark result:")
-
-    print(
-        json.dumps(
-            result,
-            indent=4
-        )
-    )
+    print("\nResult:")
+    print(json.dumps(result, indent=4))
 
     return result
 
@@ -296,49 +289,45 @@ def benchmark(provider, images):
 def main():
 
     parser = argparse.ArgumentParser(
-        description="YOLO11n ONNX Runtime CPU/GPU Benchmark"
+        description="YOLO11n FP32 vs FP16 benchmark"
     )
 
     parser.add_argument(
         "--max-images",
         type=int,
-        default=189,
-        help="Maximum number of test images"
+        default=189
     )
 
     args = parser.parse_args()
 
-    # --------------------------------------------------------
-    # CHECK FILES
-    # --------------------------------------------------------
-
-    if not MODEL_PATH.exists():
-
-        raise FileNotFoundError(
-            f"ONNX model not found: {MODEL_PATH}"
-        )
-
-    if not DATASET_PATH.exists():
-
-        raise FileNotFoundError(
-            f"Test image directory not found: {DATASET_PATH}"
-        )
-
     if args.max_images <= 0:
-
         raise ValueError(
-            "--max-images must be greater than zero"
+            "--max-images must be greater than zero."
         )
+
+    # --------------------------------------------------------
+    # CHECK MODEL FILES
+    # --------------------------------------------------------
+
+    for name, path in MODELS.items():
+
+        if not path.exists():
+            raise FileNotFoundError(
+                f"{name.upper()} model not found: {path}"
+            )
 
     # --------------------------------------------------------
     # INITIALIZE RUNTIME
     # --------------------------------------------------------
 
-    available_providers = initialize_onnx_runtime()
+    initialize_runtime()
 
     # --------------------------------------------------------
     # LOAD TEST IMAGES
     # --------------------------------------------------------
+
+    if not DATASET_PATH.exists():
+        raise FileNotFoundError(DATASET_PATH)
 
     images = sorted(
         [
@@ -347,90 +336,53 @@ def main():
             if path.is_file()
             and path.suffix.lower() in IMAGE_EXTENSIONS
         ]
-    )
-
-    images = images[:args.max_images]
+    )[:args.max_images]
 
     if not images:
-
         raise RuntimeError(
             "No test images found."
         )
 
-    print("\n====================================")
-    print("YOLO11n ONNX BENCHMARK")
-    print("====================================")
+    print("\n============================================")
+    print("YOLO11n FP32 vs FP16 BENCHMARK")
+    print("============================================")
 
-    print("Model:", MODEL_PATH)
+    print("Images:", len(images))
     print("Image size:", IMAGE_SIZE)
-    print("Test images:", len(images))
-    print("Benchmark rounds:", ROUNDS)
     print("Warm-up images:", WARMUP_IMAGES)
+    print("Rounds:", ROUNDS)
 
     # --------------------------------------------------------
-    # MODEL SIZE
-    # --------------------------------------------------------
-
-    model_size_mb = (
-        MODEL_PATH.stat().st_size
-        / (1024 * 1024)
-    )
-
-    # --------------------------------------------------------
-    # CPU BENCHMARK
-    # --------------------------------------------------------
-
-    cpu_results = benchmark(
-        "CPUExecutionProvider",
-        images
-    )
-
-    # --------------------------------------------------------
-    # GPU BENCHMARK
-    # --------------------------------------------------------
-
-    if "CUDAExecutionProvider" in available_providers:
-
-        gpu_results = benchmark(
-            "CUDAExecutionProvider",
-            images
-        )
-
-    else:
-
-        gpu_results = {
-            "error": "CUDAExecutionProvider unavailable"
-        }
-
-    # --------------------------------------------------------
-    # FINAL RESULTS
+    # RUN FOUR EXPERIMENTS
     # --------------------------------------------------------
 
     results = {
-
         "model": "YOLO11n",
-
         "format": "ONNX",
-
-        "precision": "FP32",
-
-        "model_size_mb": round(
-            model_size_mb, 2
-        ),
-
         "image_size": IMAGE_SIZE,
-
         "test_images": len(images),
-
         "warmup_images": WARMUP_IMAGES,
-
         "benchmark_rounds": ROUNDS,
-
-        "cpu": cpu_results,
-
-        "gpu": gpu_results
-
+        "models": {}
     }
+
+    for model_name, model_path in MODELS.items():
+
+        results["models"][model_name] = {}
+
+        for provider in [
+            "CPUExecutionProvider",
+            "CUDAExecutionProvider"
+        ]:
+
+            result = benchmark_model(
+                model_name,
+                model_path,
+                provider,
+                images
+            )
+
+            results["models"][model_name][provider] = result
 
     # --------------------------------------------------------
     # SAVE JSON
@@ -454,43 +406,48 @@ def main():
         )
 
     # --------------------------------------------------------
-    # DISPLAY SUMMARY
+    # FINAL COMPARISON
     # --------------------------------------------------------
 
-    print("\n====================================")
-    print("FINAL BENCHMARK SUMMARY")
-    print("====================================")
+    print("\n" + "=" * 75)
+    print("FP32 vs FP16 PERFORMANCE SUMMARY")
+    print("=" * 75)
 
     print(
-        f"Model size: {model_size_mb:.2f} MB"
+        f"{'MODEL':<10}"
+        f"{'DEVICE':<12}"
+        f"{'SIZE MB':<12}"
+        f"{'LATENCY MS':<15}"
+        f"{'P95 MS':<12}"
+        f"{'FPS':<10}"
     )
 
-    print(
-        f"CPU latency: "
-        f"{cpu_results['average_latency_ms']} ms"
-    )
+    for model_name in ["fp32", "fp16"]:
 
-    print(
-        f"CPU FPS: "
-        f"{cpu_results['fps']}"
-    )
+        for provider in [
+            "CPUExecutionProvider",
+            "CUDAExecutionProvider"
+        ]:
 
-    if "fps" in gpu_results:
+            r = results["models"][model_name][provider]
 
-        print(
-            f"GPU latency: "
-            f"{gpu_results['average_latency_ms']} ms"
-        )
+            device = (
+                "CPU"
+                if provider == "CPUExecutionProvider"
+                else "RTX 4050"
+            )
 
-        print(
-            f"GPU FPS: "
-            f"{gpu_results['fps']}"
-        )
+            print(
+                f"{model_name.upper():<10}"
+                f"{device:<12}"
+                f"{r['model_size_mb']:<12}"
+                f"{r['average_latency_ms']:<15}"
+                f"{r['p95_latency_ms']:<12}"
+                f"{r['fps']:<10}"
+            )
 
-    print("\nResults saved to:")
-    print(OUTPUT_PATH)
+    print("\nSaved results:", OUTPUT_PATH)
 
 
 if __name__ == "__main__":
-
     main()

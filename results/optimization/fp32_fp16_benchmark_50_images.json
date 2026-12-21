@@ -1,0 +1,76 @@
+{
+    "model": "YOLO11n",
+    "format": "ONNX",
+    "image_size": 640,
+    "test_images": 50,
+    "warmup_images": 10,
+    "benchmark_rounds": 3,
+    "models": {
+        "fp32": {
+            "CPUExecutionProvider": {
+                "model": "FP32",
+                "precision": "FP32",
+                "provider_requested": "CPUExecutionProvider",
+                "active_providers": [
+                    "CPUExecutionProvider"
+                ],
+                "model_size_mb": 10.17,
+                "images_per_round": 50,
+                "rounds": 3,
+                "total_inferences": 150,
+                "average_latency_ms": 41.952,
+                "p95_latency_ms": 48.174,
+                "fps": 23.84
+            },
+            "CUDAExecutionProvider": {
+                "model": "FP32",
+                "precision": "FP32",
+                "provider_requested": "CUDAExecutionProvider",
+                "active_providers": [
+                    "CUDAExecutionProvider",
+                    "CPUExecutionProvider"
+                ],
+                "model_size_mb": 10.17,
+                "images_per_round": 50,
+                "rounds": 3,
+                "total_inferences": 150,
+                "average_latency_ms": 8.154,
+                "p95_latency_ms": 12.948,
+                "fps": 122.64
+            }
+        },
+        "fp16": {
+            "CPUExecutionProvider": {
+                "model": "FP16",
+                "precision": "FP16",
+                "provider_requested": "CPUExecutionProvider",
+                "active_providers": [
+                    "CPUExecutionProvider"
+                ],
+                "model_size_mb": 5.14,
+                "images_per_round": 50,
+                "rounds": 3,
+                "total_inferences": 150,
+                "average_latency_ms": 39.734,
+                "p95_latency_ms": 48.565,
+                "fps": 25.17
+            },
+            "CUDAExecutionProvider": {
+                "model": "FP16",
+                "precision": "FP16",
+                "provider_requested": "CUDAExecutionProvider",
+                "active_providers": [
+                    "CUDAExecutionProvider",
+                    "CPUExecutionProvider"
+                ],
+                "model_size_mb": 5.14,
+                "images_per_round": 50,
+                "rounds": 3,
+                "total_inferences": 150,
+                "average_latency_ms": 9.74,
+                "p95_latency_ms": 16.366,
+                "fps": 102.67
+            }
+        }
+    }
+}

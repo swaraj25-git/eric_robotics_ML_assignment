@@ -1,0 +1,37 @@
+{
+    "model": "YOLO11n",
+    "format": "ONNX",
+    "precision": "FP32",
+    "model_size_mb": 10.17,
+    "image_size": 640,
+    "test_images": 50,
+    "warmup_images": 10,
+    "benchmark_rounds": 3,
+    "cpu": {
+        "provider_requested": "CPUExecutionProvider",
+        "active_providers": [
+            "CPUExecutionProvider"
+        ],
+        "precision": "FP32",
+        "images_per_round": 50,
+        "rounds": 3,
+        "total_inferences": 150,
+        "average_latency_ms": 90.847,
+        "p95_latency_ms": 500.006,
+        "fps": 11.01
+    },
+    "gpu": {
+        "provider_requested": "CUDAExecutionProvider",
+        "active_providers": [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider"
+        ],
+        "precision": "FP32",
+        "images_per_round": 50,
+        "rounds": 3,
+        "total_inferences": 150,
+        "average_latency_ms": 7.972,
+        "p95_latency_ms": 11.28,
+        "fps": 125.44
+    }
+}

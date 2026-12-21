@@ -1,0 +1,38 @@
+
+{
+  "experiment": "YOLO11n FP32 vs FP16",
+  "test_images": 189,
+  "image_size": 640,
+  "benchmark_rounds": 3,
+  "results": {
+    "fp32": {
+      "model_size_mb": 10.17,
+      "cpu": {
+        "latency_ms": 57.346,
+        "p95_ms": 82.923,
+        "fps": 17.44
+      },
+      "gpu": {
+        "latency_ms": 7.814,
+        "p95_ms": 11.324,
+        "fps": 127.98
+      }
+    },
+    "fp16": {
+      "model_size_mb": 5.14,
+      "cpu": {
+        "latency_ms": 38.237,
+        "p95_ms": 44.917,
+        "fps": 26.15
+      },
+      "gpu": {
+        "latency_ms": 15.035,
+        "p95_ms": 40.677,
+        "fps": 66.51
+      }
+    }
+  },
+  "model_size_reduction_percent": 49.46,
+  "gpu_fps_change_percent": -48.03,
+  "cpu_fps_change_percent": 49.94
+}
