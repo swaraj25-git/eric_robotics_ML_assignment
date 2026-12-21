@@ -1,0 +1,30 @@
+{
+    "model": "YOLO11n",
+    "model_path": "E:\\eric_robotics_assignment\\runs\\yolo11n_baseline\\weights\\best.pt",
+    "model_size_mb": 5.24,
+    "image_size": 640,
+    "confidence": 0.25,
+    "iou": 0.5,
+    "test_images": 189,
+    "benchmark_rounds": 2,
+    "cpu": {
+        "device": "CPU",
+        "precision": "FP32",
+        "images_per_round": 189,
+        "rounds": 2,
+        "total_inferences": 378,
+        "average_latency_ms": 162.193,
+        "p95_latency_ms": 366.495,
+        "fps": 6.17
+    },
+    "gpu": {
+        "device": "NVIDIA GeForce RTX 4050 Laptop GPU",
+        "precision": "FP32",
+        "images_per_round": 189,
+        "rounds": 2,
+        "total_inferences": 378,
+        "average_latency_ms": 29.732,
+        "p95_latency_ms": 53.593,
+        "fps": 33.63
+    }
+}
