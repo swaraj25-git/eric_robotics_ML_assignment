@@ -15,6 +15,9 @@ The system detects three navigation-relevant object classes:
 - Barrier
 - Stop Sign
 
+<img width="1536" height="1024" alt="YOLO11n Optimization Results Dashboard" src="https://github.com/user-attachments/assets/b903ae12-8171-40be-8443-a9bc09a6a24c" />
+
+
 A custom YOLO11n model is trained using a merged Roboflow dataset. The trained model is integrated with a calibrated camera pipeline to estimate the distance between the camera and detected objects.
 
 The project also explores model optimization through ONNX conversion, FP16 precision and INT8 quantization. CPU and GPU inference performance are benchmarked to evaluate deployment suitability for edge robotics applications.
