@@ -3,7 +3,7 @@
 **Candidate:** Swaraj Mangesh Mahale  
 **Role:** Machine Learning Engineer  
 **GitHub:** [swaraj25-git](https://github.com/swaraj25-git)
-**Project Demo** https://youtu.be/shkPUfidi3o
+**Project Demo:** https://youtu.be/shkPUfidi3o
 
 ## 1. Project Overview
 
