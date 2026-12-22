@@ -1,0 +1,109 @@
+{
+    "model": "YOLO11n",
+    "format": "ONNX",
+    "image_size": 640,
+    "test_images": 189,
+    "warmup_images": 10,
+    "benchmark_rounds": 3,
+    "models": {
+        "fp32": {
+            "CPUExecutionProvider": {
+                "model": "FP32",
+                "precision": "FP32",
+                "provider_requested": "CPUExecutionProvider",
+                "active_providers": [
+                    "CPUExecutionProvider"
+                ],
+                "model_size_mb": 10.17,
+                "images_per_round": 189,
+                "rounds": 3,
+                "total_inferences": 567,
+                "average_latency_ms": 152.094,
+                "p95_latency_ms": 573.323,
+                "fps": 6.57
+            },
+            "CUDAExecutionProvider": {
+                "model": "FP32",
+                "precision": "FP32",
+                "provider_requested": "CUDAExecutionProvider",
+                "active_providers": [
+                    "CUDAExecutionProvider",
+                    "CPUExecutionProvider"
+                ],
+                "model_size_mb": 10.17,
+                "images_per_round": 189,
+                "rounds": 3,
+                "total_inferences": 567,
+                "average_latency_ms": 7.533,
+                "p95_latency_ms": 11.049,
+                "fps": 132.75
+            }
+        },
+        "fp16": {
+            "CPUExecutionProvider": {
+                "model": "FP16",
+                "precision": "FP16",
+                "provider_requested": "CPUExecutionProvider",
+                "active_providers": [
+                    "CPUExecutionProvider"
+                ],
+                "model_size_mb": 5.14,
+                "images_per_round": 189,
+                "rounds": 3,
+                "total_inferences": 567,
+                "average_latency_ms": 40.153,
+                "p95_latency_ms": 50.136,
+                "fps": 24.9
+            },
+            "CUDAExecutionProvider": {
+                "model": "FP16",
+                "precision": "FP16",
+                "provider_requested": "CUDAExecutionProvider",
+                "active_providers": [
+                    "CUDAExecutionProvider",
+                    "CPUExecutionProvider"
+                ],
+                "model_size_mb": 5.14,
+                "images_per_round": 189,
+                "rounds": 3,
+                "total_inferences": 567,
+                "average_latency_ms": 7.174,
+                "p95_latency_ms": 10.261,
+                "fps": 139.39
+            }
+        },
+        "int8": {
+            "CPUExecutionProvider": {
+                "model": "INT8",
+                "precision": "FP32",
+                "provider_requested": "CPUExecutionProvider",
+                "active_providers": [
+                    "CPUExecutionProvider"
+                ],
+                "model_size_mb": 3.06,
+                "images_per_round": 189,
+                "rounds": 3,
+                "total_inferences": 567,
+                "average_latency_ms": 34.415,
+                "p95_latency_ms": 43.233,
+                "fps": 29.06
+            },
+            "CUDAExecutionProvider": {
+                "model": "INT8",
+                "precision": "FP32",
+                "provider_requested": "CUDAExecutionProvider",
+                "active_providers": [
+                    "CUDAExecutionProvider",
+                    "CPUExecutionProvider"
+                ],
+                "model_size_mb": 3.06,
+                "images_per_round": 189,
+                "rounds": 3,
+                "total_inferences": 567,
+                "average_latency_ms": 21.839,
+                "p95_latency_ms": 27.536,
+                "fps": 45.79
+            }
+        }
+    }
+}

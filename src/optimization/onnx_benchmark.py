@@ -20,11 +20,15 @@ WEIGHTS_DIR = ROOT / "runs" / "yolo11n_baseline" / "weights"
 
 DATASET_PATH = ROOT / "datasets" / "merged" / "test" / "images"
 
-OUTPUT_PATH = ROOT / "results" / "optimization" / "fp32_fp16_benchmark.json"
+OUTPUT_PATH = (
+    ROOT / "results" / "optimization"
+    / "fp32_fp16_int8_benchmark.json"
+)
 
 MODELS = {
     "fp32": WEIGHTS_DIR / "best_fp32.onnx",
     "fp16": WEIGHTS_DIR / "best_fp16.onnx",
+    "int8": WEIGHTS_DIR / "best_int8_fp32_output.onnx",
 }
 
 IMAGE_SIZE = 640
@@ -32,6 +36,11 @@ WARMUP_IMAGES = 10
 ROUNDS = 3
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp"}
+
+PROVIDERS = [
+    "CPUExecutionProvider",
+    "CUDAExecutionProvider",
+]
 
 
 # ============================================================
@@ -153,12 +162,11 @@ def synchronize(provider):
 
 def benchmark_model(model_name, model_path, provider, images):
 
-    print("\n" + "=" * 60)
+    print("\n" + "=" * 65)
     print(f"MODEL: {model_name.upper()}")
     print(f"DEVICE: {provider}")
-    print("=" * 60)
+    print("=" * 65)
 
-    # Create session.
     session = ort.InferenceSession(
         str(model_path),
         providers=[provider]
@@ -182,7 +190,7 @@ def benchmark_model(model_name, model_path, provider, images):
 
     input_dtype, precision = get_input_dtype(session)
 
-    print("Detected precision:", precision)
+    print("Detected input precision:", precision)
 
     # --------------------------------------------------------
     # PREPROCESS IMAGES
@@ -218,9 +226,7 @@ def benchmark_model(model_name, model_path, provider, images):
 
     for round_index in range(ROUNDS):
 
-        print(
-            f"Round {round_index + 1}/{ROUNDS}"
-        )
+        print(f"Round {round_index + 1}/{ROUNDS}")
 
         for tensor in tensors:
 
@@ -289,7 +295,7 @@ def benchmark_model(model_name, model_path, provider, images):
 def main():
 
     parser = argparse.ArgumentParser(
-        description="YOLO11n FP32 vs FP16 benchmark"
+        description="YOLO11n FP32 vs FP16 vs INT8 benchmark"
     )
 
     parser.add_argument(
@@ -344,7 +350,7 @@ def main():
         )
 
     print("\n============================================")
-    print("YOLO11n FP32 vs FP16 BENCHMARK")
+    print("YOLO11n FP32 vs FP16 vs INT8 BENCHMARK")
     print("============================================")
 
     print("Images:", len(images))
@@ -353,7 +359,7 @@ def main():
     print("Rounds:", ROUNDS)
 
     # --------------------------------------------------------
-    # RUN FOUR EXPERIMENTS
+    # RUN SIX EXPERIMENTS
     # --------------------------------------------------------
 
     results = {
@@ -370,10 +376,7 @@ def main():
 
         results["models"][model_name] = {}
 
-        for provider in [
-            "CPUExecutionProvider",
-            "CUDAExecutionProvider"
-        ]:
+        for provider in PROVIDERS:
 
             result = benchmark_model(
                 model_name,
@@ -409,9 +412,9 @@ def main():
     # FINAL COMPARISON
     # --------------------------------------------------------
 
-    print("\n" + "=" * 75)
-    print("FP32 vs FP16 PERFORMANCE SUMMARY")
-    print("=" * 75)
+    print("\n" + "=" * 85)
+    print("FP32 vs FP16 vs INT8 PERFORMANCE SUMMARY")
+    print("=" * 85)
 
     print(
         f"{'MODEL':<10}"
@@ -422,12 +425,9 @@ def main():
         f"{'FPS':<10}"
     )
 
-    for model_name in ["fp32", "fp16"]:
+    for model_name in MODELS:
 
-        for provider in [
-            "CPUExecutionProvider",
-            "CUDAExecutionProvider"
-        ]:
+        for provider in PROVIDERS:
 
             r = results["models"][model_name][provider]
 
